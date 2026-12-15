@@ -19,6 +19,15 @@ const demoVideos = [
   { id:'demo3', title:'Found a secret room…', creator:'mika.exe', views:'24.1K', tag:'Adventure', tint:'pink', thumb:'🗝️', length:'1:06' },
   { id:'demo4', title:'Avatar fit check 💜', creator:'starrykai', views:'5.6K', tag:'Avatars', tint:'cyan', thumb:'🪄', length:'0:19' },
 ]
+async function fetchPublicVideos() {
+  if (!supabase) return []
+  const { data, error } = await supabase.from('stephi_videos').select('*').eq('visibility', 'public').order('created_at', { ascending:false }).limit(24)
+  if (error) throw error
+  return Promise.all((data || []).map(async video => {
+    const { data: signed } = await supabase.storage.from('stephi-media').createSignedUrl(video.storage_key, 3600)
+    return { ...video, playUrl: signed?.signedUrl || null }
+  }))
+}
 const navItems = [
   { id:'home', label:'For you', icon:Home }, { id:'explore', label:'Explore', icon:Compass },
   { id:'shorts', label:'Shorts', icon:Zap }, { id:'editor', label:'Video editor', icon:Clapperboard },
@@ -57,17 +66,22 @@ function App() {
   }, [])
 
   useEffect(() => {
-    if (!supabase || !user) { setProfile(null); return }
+    if (!supabase) return
     let active = true
     async function load() {
-      const [{ data: p }, { data: v }] = await Promise.all([
-        supabase.from('stephi_profiles').select('*').eq('id', user.id).maybeSingle(),
-        supabase.from('stephi_videos').select('*').eq('visibility', 'public').order('created_at', { ascending:false }).limit(24)
-      ])
-      if (!active) return
-      setProfile(p)
-      setProfileBio(p?.bio || '')
-      setVideos(v || [])
+      try {
+        const feedPromise = fetchPublicVideos()
+        const profilePromise = user
+          ? supabase.from('stephi_profiles').select('*').eq('id', user.id).maybeSingle()
+          : Promise.resolve({ data:null })
+        const [feed, profileResult] = await Promise.all([feedPromise, profilePromise])
+        if (!active) return
+        setVideos(feed)
+        setProfile(profileResult.data)
+        setProfileBio(profileResult.data?.bio || '')
+      } catch (err) {
+        if (active) setNotice(err.message || 'Could not load the video feed.')
+      }
     }
     load()
     return () => { active = false }
@@ -149,8 +163,7 @@ function App() {
       if (error) throw error
       setNotice('Your video has been uploaded!')
       setSelectedFile(null); setVideoDescription(''); setVideoTitle('')
-      const { data } = await supabase.from('stephi_videos').select('*').eq('visibility','public').order('created_at',{ascending:false}).limit(24)
-      setVideos(data || [])
+      setVideos(await fetchPublicVideos())
     } catch (err) { setNotice(err.message || 'Upload failed. Check your connection and try again.') }
     finally { setBusy(false) }
   }
@@ -225,7 +238,17 @@ function VideoCard({video,index}) {
   const [playing,setPlaying] = useState(false)
   const isDemo = String(video.id).startsWith('demo')
   const thumbClass = isDemo ? 'thumb-'+(video.tint||'violet') : 'thumb-real'
-  return <article className="video-card"><button className={'video-thumb '+thumbClass} onClick={()=>setPlaying(!playing)}>{isDemo?<><div className="thumb-shape shape-a"/><div className="thumb-shape shape-b"/><span className="thumb-emoji">{video.thumb}</span></>:video.thumbnail_url?<img src={video.thumbnail_url} alt="Video thumbnail"/>:<span className="thumb-emoji"><Gamepad2 size={42}/></span>}<span className="duration">{video.duration_seconds?Math.floor(video.duration_seconds/60)+':'+String(Math.floor(video.duration_seconds%60)).padStart(2,'0'):video.length||'0:30'}</span><span className="play-overlay"><Play size={23} fill="currentColor"/></span>{playing&&<span className="playing-label">Preview selected</span>}</button><div className="video-meta"><div className="creator-avatar">{(video.owner_id||video.creator||'S').slice(0,1).toUpperCase()}</div><div className="video-copy"><b>{video.title}</b><span>{video.creator?'@'+video.creator:'Stephi creator'} · {video.views||'New upload'}</span></div><button className="more-btn" aria-label="More"><MoreHorizontal size={18}/></button></div></article>
+  return <article className="video-card">
+    <div className={'video-thumb '+thumbClass}>
+      {playing && video.playUrl
+        ? <video src={video.playUrl} controls autoPlay playsInline onEnded={()=>setPlaying(false)} />
+        : <button className="thumb-hit" onClick={()=>video.playUrl?setPlaying(true):setPlaying(!playing)} aria-label={'Play '+video.title}>
+            {isDemo?<><div className="thumb-shape shape-a"/><div className="thumb-shape shape-b"/><span className="thumb-emoji">{video.thumb}</span></>:video.thumbnail_url?<img src={video.thumbnail_url} alt="Video thumbnail"/>:<span className="thumb-emoji"><Gamepad2 size={42}/></span>}
+            <span className="duration">{video.duration_seconds?Math.floor(video.duration_seconds/60)+':'+String(Math.floor(video.duration_seconds%60)).padStart(2,'0'):video.length||'0:30'}</span><span className="play-overlay"><Play size={23} fill="currentColor"/></span>{playing&&!video.playUrl&&<span className="playing-label">Preview only</span>}
+          </button>}
+    </div>
+    <div className="video-meta"><div className="creator-avatar">{(video.owner_id||video.creator||'S').slice(0,1).toUpperCase()}</div><div className="video-copy"><b>{video.title}</b><span>{video.creator?'@'+video.creator:'Stephi creator'} · {video.views||'New upload'}</span></div><button className="more-btn" aria-label="More"><MoreHorizontal size={18}/></button></div>
+  </article>
 }
 
 export default App
