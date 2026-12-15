@@ -168,14 +168,14 @@ function App() {
     finally { setBusy(false) }
   }
 
-  async function saveProject() {
+  async function saveProject(projectState) {
     if (!supabase || !user) { setAuthOpen(true); return }
     setBusy(true)
     try {
-      const payload = { owner_id:user.id, title:editorTitle, aspect_ratio:'16:9', project_state:{ version:1, clips:[], updatedAt:new Date().toISOString() } }
+      const payload = { owner_id:user.id, title:editorTitle, aspect_ratio:projectState.aspectRatio || '16:9', project_state:projectState }
       const { data, error } = await supabase.from('editor_projects').insert(payload).select().single()
       if (error) throw error
-      setEditorProject(data); setNotice('Editor project saved to your account.')
+      setEditorProject(data); setNotice('Editor project saved. Re-add local media files when reopening this project.')
     } catch (err) { setNotice(err.message || 'Could not save project.') }
     finally { setBusy(false) }
   }
@@ -223,7 +223,7 @@ function App() {
 
       {tab==='uploads' && <section className="page-section narrow-page"><div className="eyebrow">YOUR CREATOR STUDIO</div><h1>Upload a video</h1><p className="page-subtitle">Share your Roblox gameplay with the Stephi community.</p><form className="panel upload-panel" onSubmit={uploadVideo}><button type="button" className="dropzone" onClick={()=>fileInput.current?.click()}><span className="drop-icon"><ImagePlus size={25}/></span><b>{selectedFile?selectedFile.name:'Choose a video from your device'}</b><small>MP4, WebM or MOV · Uploads are stored privately in your account</small><span className="browse-btn">Browse files</span></button><input ref={fileInput} type="file" accept="video/mp4,video/webm,video/quicktime" hidden onChange={e=>chooseFile(e.target.files?.[0])}/><label>Video title<input value={videoTitle} onChange={e=>setVideoTitle(e.target.value)} placeholder="Give your video a title" maxLength={120}/></label><label>Description<textarea value={videoDescription} onChange={e=>setVideoDescription(e.target.value)} placeholder="What's happening in this video?" rows={3}/></label>{busy&&<div className="progress-wrap"><div className="progress-label"><span>Uploading video…</span><b>{progress}%</b></div><div className="progress-track"><div style={{width:progress+'%'}}/></div></div>}<button className="primary-btn full-btn" disabled={busy||!selectedFile}><Upload size={17}/>{busy?'Uploading…':'Publish video'}</button>{!user&&<p className="form-note">You'll need a Stephi account to publish.</p>}</form></section>}
 
-      {tab==='editor' && <section className="page-section"><div className="eyebrow">CREATOR WORKSPACE</div><h1>Video editor</h1><p className="page-subtitle">Start a project, bring in your clips and shape your next Roblox story.</p><div className="editor-layout"><div className="panel editor-preview"><div className="preview-top"><span><span className="status-dot"/> PREVIEW</span><span>16:9 · 1080p canvas</span></div><div className="preview-screen"><div className="preview-play"><Play size={24} fill="currentColor"/></div><span>Your video preview</span><small>Add a clip to get started</small></div><div className="timeline-head"><b>Timeline</b><button onClick={()=>videoInput.current?.click()}><Plus size={15}/> Add media</button><input ref={videoInput} type="file" accept="video/*" hidden onChange={e=>{chooseFile(e.target.files?.[0]);setNotice('Clip selected. Upload it from Your uploads to store it securely.')}}/></div><div className="timeline"><div className="track-label">VIDEO 1</div><div className="track-empty"><span>＋ Drop video clips here</span></div><div className="track-label">AUDIO</div><div className="track-empty audio-track"><span>＋ Add audio</span></div></div></div><div className="panel editor-settings"><div className="tool-title"><Clapperboard size={18}/> Project settings</div><label>Project name<input value={editorTitle} onChange={e=>setEditorTitle(e.target.value)}/></label><div className="setting-row"><span>Aspect ratio</span><b>16:9 <ChevronDown size={14}/></b></div><div className="setting-row"><span>Resolution</span><b>1080p <ChevronDown size={14}/></b></div><button className="primary-btn full-btn" onClick={saveProject} disabled={busy}><Check size={16}/> Save project</button>{editorProject&&<p className="saved-note">Saved · {editorProject.title}</p>}<p className="form-note">This is the first editor workspace. Timeline editing, trimming, transitions and audio tools are the next build stage.</p></div></div></section>}
+      {tab==='editor' && <section className="page-section"><div className="eyebrow">CREATOR WORKSPACE</div><h1>Video editor</h1><p className="page-subtitle">Arrange clips, trim the moments you want, and add an audio track.</p><EditorWorkspace title={editorTitle} setTitle={setEditorTitle} onSave={saveProject} busy={busy} saved={editorProject}/></section>}
 
       {tab==='profile' && <section className="page-section narrow-page"><div className="eyebrow">YOUR SPACE</div><h1>Creator profile</h1><p className="page-subtitle">Make your Stephi profile yours.</p>{user?<form className="panel profile-panel" onSubmit={saveProfile}><div className="profile-head"><div className="avatar profile-avatar">{initials}</div><div><b>{currentName}</b><span>@{profile?.username || user.email?.split('@')[0]}</span></div><span className="verified-pill"><Check size={13}/> Creator</span></div><label>Bio<textarea rows={4} value={profileBio} onChange={e=>setProfileBio(e.target.value)} placeholder="Tell people what you create…"/></label><button className="primary-btn full-btn" disabled={busy}>Save profile</button><div className="roblox-link"><Gamepad2 size={20}/><div><b>Roblox account</b><span>Official account verification will be added with Roblox OAuth.</span></div><span className="coming-soon">COMING SOON</span></div></form>:<div className="panel sign-in-panel"><div className="avatar profile-avatar">?</div><h3>Sign in to see your profile</h3><p>Your uploads, saved edits and creator details will live here.</p><button className="primary-btn" onClick={()=>setAuthOpen(true)}>Sign in / Create account</button></div>}</section>}
 
@@ -231,6 +231,120 @@ function App() {
     </main>
 
     {authOpen&&<div className="modal-backdrop" onClick={()=>setAuthOpen(false)}><div className="auth-modal" onClick={e=>e.stopPropagation()}><button className="modal-close" onClick={()=>setAuthOpen(false)}><X size={19}/></button><div className="brand modal-brand"><span className="brand-mark"><Play size={17} fill="currentColor"/></span><span>stephi</span></div><div className="eyebrow">WELCOME TO THE COMMUNITY</div><h2>{authMode==='login'?'Welcome back':'Create your account'}</h2><p>{authMode==='login'?'Pick up where you left off.':'Make a home for your Roblox moments.'}</p><form onSubmit={authenticate}>{authMode==='signup'&&<label>Username<input required value={username} onChange={e=>setUsername(e.target.value)} placeholder="yourname"/></label>}<label>Email<input type="email" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com"/></label><label>Password<input type="password" required minLength={6} value={password} onChange={e=>setPassword(e.target.value)} placeholder="At least 6 characters"/></label><button className="primary-btn full-btn" disabled={busy}>{busy?'Please wait…':authMode==='login'?'Sign in':'Create account'}</button></form><div className="auth-switch">{authMode==='login'?"New to Stephi?":"Already have an account?"} <button onClick={()=>setAuthMode(authMode==='login'?'signup':'login')}>{authMode==='login'?'Create account':'Sign in'}</button></div></div></div>}
+  </div>
+}
+
+
+function EditorWorkspace({ title, setTitle, onSave, busy, saved }) {
+  const [clips, setClips] = useState([])
+  const [selectedId, setSelectedId] = useState(null)
+  const [audio, setAudio] = useState(null)
+  const [aspectRatio, setAspectRatio] = useState('16:9')
+  const [resolution, setResolution] = useState('1080p')
+  const [volume, setVolume] = useState(80)
+  const [playing, setPlaying] = useState(false)
+  const [localMessage, setLocalMessage] = useState('Add one or more video clips to begin.')
+  const picker = useRef(null)
+  const audioPicker = useRef(null)
+  const player = useRef(null)
+  const audioPlayer = useRef(null)
+  const selected = clips.find(c => c.id === selectedId) || clips[0] || null
+
+  function addClips(files) {
+    const additions = Array.from(files || []).filter(file => file.type.startsWith('video/')).map(file => ({
+      id: crypto.randomUUID(), file, url: URL.createObjectURL(file), name: file.name,
+      duration: 0, trimStart: 0, trimEnd: 0
+    }))
+    if (!additions.length) { setLocalMessage('Choose video files to add to the timeline.'); return }
+    setClips(old => [...old, ...additions])
+    setSelectedId(old => old || additions[0].id)
+    setLocalMessage(additions.length + ' clip' + (additions.length === 1 ? '' : 's') + ' added. Trim and arrange them below.')
+  }
+  function updateClip(id, patch) {
+    setClips(old => old.map(c => c.id === id ? { ...c, ...patch } : c))
+  }
+  function removeClip(id) {
+    setClips(old => {
+      const target = old.find(c => c.id === id)
+      if (target) URL.revokeObjectURL(target.url)
+      const next = old.filter(c => c.id !== id)
+      setSelectedId(next[0]?.id || null)
+      return next
+    })
+    setPlaying(false)
+  }
+  function moveClip(index, delta) {
+    setClips(old => {
+      const next = [...old], target = index + delta
+      if (target < 0 || target >= next.length) return old
+      ;[next[index], next[target]] = [next[target], next[index]]
+      return next
+    })
+  }
+  function addAudio(file) {
+    if (!file || !file.type.startsWith('audio/')) { setLocalMessage('Choose an audio file.'); return }
+    setAudio({ file, url: URL.createObjectURL(file), name: file.name })
+    setLocalMessage('Audio track added. Use the preview controls to listen.')
+  }
+  function previewClip() {
+    if (!selected || !player.current) return
+    player.current.currentTime = selected.trimStart || 0
+    player.current.play().then(() => setPlaying(true)).catch(() => setLocalMessage('Tap play on the preview to start playback.'))
+  }
+  function handleTimeUpdate() {
+    if (selected && player.current && player.current.currentTime >= (selected.trimEnd || selected.duration)) {
+      player.current.pause()
+      setPlaying(false)
+    }
+  }
+  function save() {
+    onSave({
+      version: 2, aspectRatio, resolution, clips: clips.map(({id,name,duration,trimStart,trimEnd}) => ({id,name,duration,trimStart,trimEnd})),
+      audio: audio ? { name: audio.name, volume } : null, updatedAt: new Date().toISOString()
+    })
+  }
+
+  useEffect(() => () => {
+    clips.forEach(c => URL.revokeObjectURL(c.url))
+    if (audio?.url) URL.revokeObjectURL(audio.url)
+  }, [])
+
+  return <div className="editor-layout editor-layout-full">
+    <div className="panel editor-preview">
+      <div className="preview-top"><span><span className="status-dot"/> LIVE PREVIEW</span><span>{aspectRatio} · {resolution}</span></div>
+      <div className="real-preview">
+        {selected ? <video ref={player} src={selected.url} controls playsInline onLoadedMetadata={e => {
+          const duration = Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : 0
+          updateClip(selected.id, { duration, trimEnd: selected.trimEnd || duration })
+        }} onTimeUpdate={handleTimeUpdate} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} /> :
+          <div className="preview-empty"><div className="preview-play"><Play size={24} fill="currentColor"/></div><b>Your edit preview</b><small>Add clips from your device to see them here.</small></div>}
+      </div>
+      <div className="editor-action-row">
+        <button className="primary-btn" onClick={previewClip} disabled={!selected}><Play size={15}/> Play selected clip</button>
+        <button className="ghost-btn" onClick={() => picker.current?.click()}><Plus size={15}/> Add video clips</button>
+        <input ref={picker} type="file" accept="video/*" multiple hidden onChange={e => { addClips(e.target.files); e.target.value = '' }}/>
+      </div>
+      <div className="timeline-head"><b>Timeline · {clips.length} clips</b><span>{clips.reduce((n,c) => n + Math.max(0,(c.trimEnd || c.duration) - c.trimStart),0).toFixed(1)}s total</span></div>
+      <div className="editor-track-list">
+        <div className="editor-track-label">VIDEO</div>
+        <div className="editor-clip-track">{clips.length ? clips.map((clip,index) => <div key={clip.id} className={'editor-clip '+(clip.id===selectedId?'selected':'')} onClick={() => setSelectedId(clip.id)}><b>{index+1}. {clip.name}</b><span>{Math.max(0,(clip.trimEnd || clip.duration)-clip.trimStart).toFixed(1)} sec</span><div className="clip-controls"><button onClick={e=>{e.stopPropagation();moveClip(index,-1)}} disabled={index===0}>←</button><button onClick={e=>{e.stopPropagation();moveClip(index,1)}} disabled={index===clips.length-1}>→</button><button onClick={e=>{e.stopPropagation();removeClip(clip.id)}}>×</button></div></div>) : <div className="track-empty">Add video clips to build your timeline</div>}</div>
+        <div className="editor-track-label">AUDIO</div>
+        <div className="audio-lane">{audio ? <div className="audio-clip"><b>{audio.name}</b><span>{volume}% volume</span><button onClick={() => { URL.revokeObjectURL(audio.url); setAudio(null) }}>Remove</button></div> : <button className="audio-add" onClick={() => audioPicker.current?.click()}>＋ Add an audio file</button>}</div>
+        <input ref={audioPicker} type="file" accept="audio/*" hidden onChange={e=>{addAudio(e.target.files?.[0]);e.target.value=''}}/>
+      </div>
+      {audio && <div className="audio-tools"><label>Audio volume <b>{volume}%</b><input type="range" min="0" max="100" value={volume} onChange={e=>setVolume(Number(e.target.value))}/></label><audio ref={audioPlayer} src={audio.url} controls onVolumeChange={e=>{e.currentTarget.volume=volume/100}} /></div>}
+      <p className="form-note">{localMessage} Media stays in this browser session until uploaded or saved elsewhere.</p>
+    </div>
+    <div className="panel editor-settings">
+      <div className="tool-title"><Clapperboard size={18}/> Edit settings</div>
+      <label>Project name<input value={title} onChange={e=>setTitle(e.target.value)} maxLength={100}/></label>
+      <label>Aspect ratio<select value={aspectRatio} onChange={e=>setAspectRatio(e.target.value)}><option>16:9</option><option>9:16</option><option>1:1</option><option>4:3</option></select></label>
+      <label>Resolution<select value={resolution} onChange={e=>setResolution(e.target.value)}><option>720p</option><option>1080p</option><option>1440p</option><option>4K</option></select></label>
+      {selected ? <><div className="tool-title">Trim selected clip</div><label>Start · {selected.trimStart.toFixed(1)}s<input type="range" min="0" max={Math.max(0,selected.duration)} step="0.1" value={Math.min(selected.trimStart,selected.duration)} onChange={e=>{const value=Number(e.target.value);updateClip(selected.id,{trimStart:value,trimEnd:Math.max(value,selected.trimEnd)})}}/></label><label>End · {selected.trimEnd.toFixed(1)}s<input type="range" min={selected.trimStart} max={Math.max(selected.trimStart,selected.duration)} step="0.1" value={Math.max(selected.trimStart,selected.trimEnd)} onChange={e=>updateClip(selected.id,{trimEnd:Number(e.target.value)})}/></label><button className="ghost-btn full-btn" onClick={()=>{if(player.current)player.current.currentTime=selected.trimStart;setPlaying(false)}}>Jump to trim start</button></> : <p className="form-note">Select a clip to adjust its in and out points.</p>}
+      <button className="primary-btn full-btn" onClick={save} disabled={busy}><Check size={16}/> {busy?'Saving…':'Save project'}</button>
+      {saved && <p className="saved-note">Last saved · {saved.title}</p>}
+      <p className="form-note">Saving stores your edit settings and clip names. Video files remain on your device; re-add them when reopening. Export rendering is the next stage.</p>
+    </div>
   </div>
 }
 
